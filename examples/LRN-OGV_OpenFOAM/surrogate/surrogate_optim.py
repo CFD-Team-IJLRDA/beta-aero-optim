@@ -18,7 +18,7 @@ the 5 POD coefficients) fitted on the same CFD budget (train + val blades of --d
 
 Objectives: --objectives 2 (default): L_ADP, L_OP; --objectives 3: w_ADP, w_OP1, w_OP2 separately (pymoo NSGA-II; with 3
 objectives crowding distance still spreads the front well enough, NSGA-III's reference directions are meant for 4+).
---kappa k: each loss is replaced by the ensemble mean + k * std (sample std, ddof = 1, as grad_optim.Model), which keeps
+--kappa k: each loss is replaced by the ensemble mean + k * std (sample std, ddof = 1), which keeps
 the optimiser away from blades where the networks disagree. history.csv keeps the mean predictions in L_ADP, L_OP, <OP>_w
 and the objective values in obj_ADP, obj_OP1, obj_OP2, obj_LOP; pareto.csv is non-dominated in the objectives actually
 optimised (2-D or 3-D). Defaults (2 objectives, kappa 0) reproduce the earlier runs exactly.
@@ -65,7 +65,7 @@ from gp_baseline import GPModel, SMTGPModel, table  # noqa: E402
 from aero_optim.surrogate.paths import BASELINE_DAT, POD_DIR  # noqa: E402
 ANGLE_REF = {"22k": {"ADP": 0.8572, "OP1": 1.8329, "OP2": 0.0227},   # OpenFOAM baseline angles (medium mesh DoE, doe_results.csv)
              "60k": {"ADP": 1.1095, "OP1": 2.2644, "OP2": 0.1449},   # 60k: mesh60k/std
-             "30k": {"ADP": 1.0425, "OP1": 2.2446, "OP2": 0.1311}}[os.environ.get("AERO_RANS_STD", "22k")]  # 30k: mesh30k
+             "30k": {"ADP": 1.0425, "OP1": 2.2446, "OP2": 0.1311}}[os.environ.get("AERO_RANS_STD", "30k")]  # 30k: mesh30k
 N_GEOM = len(GEOM_TOL) + 2
 
 

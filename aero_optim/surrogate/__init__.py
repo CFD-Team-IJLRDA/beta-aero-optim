@@ -9,6 +9,5 @@ Modules (all need PyTorch, which aero_optim itself does not require; importing t
 - data: point-wise dataset, T_bal balancing, normalisation and coordinate embedding.
 - siren: the networks (shift-modulated SIREN and MLP with Fourier features).
 - predict: QoI predictor for new blades from their POD coefficients (mesh-free), and its differentiable variant.
-- torch_geometry: the geometric constraints of aero_optim.optim.cascade_foam in torch (autodiff gradients).
 Scripts (training, evaluation, optimisation, CFD verification, HPO) are in examples/LRN-OGV_OpenFOAM/surrogate/.
 """

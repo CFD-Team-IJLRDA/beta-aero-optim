@@ -1,9 +1,8 @@
 """
-CFD verification of a surrogate-optimised front on the SAME solver set-up as the brute-force optimisation and the DoE
-used for the surrogate (medium mesh, 6000 iterations, QoIs averaged over 4000-6000), so that losses are comparable.
-AERO_RANS_STD=60k (environment): the RANS standard of 23 Nov 2026 instead (openfoam_config_60k.json, 60k angle reference);
-AERO_RANS_STD=30k: the standard of 28 Nov 2026 (Alejandro's 30k mesh, M1 = 0.6027 at every OP, 6000 iterations, QoIs over
-4000-6000; openfoam_config_30k6.json, 30k angle reference).
+CFD verification of a surrogate-optimised front on the RANS standard of 28 Nov 2026 (AERO_RANS_STD=30k, the default:
+Alejandro's 30k mesh, M1 = 0.6027 at every OP, 6000 iterations, QoIs over 4000-6000; openfoam_config_30k6.json, 30k angle
+reference), the same set-up as the brute force and the DoE of the surrogate, so that losses are comparable. The 22k and 60k
+configs are archived (beta-aero-optim-runs/archive/repo_code_2026-12.tar).
 
 Takes <run>/pareto.csv (written by surrogate_optim.py), keeps the blades proposed by the surrogate (source == surrogate),
 picks at most --k of them evenly along the front (both ends always included), meshes and simulates them (3 OPs) and writes
@@ -35,24 +34,18 @@ from aero_optim.simulator.openfoam import OpenFOAMSimulator  # noqa: E402
 
 HERE = _repo.WORK                 # data, runs, sopt: the surrogate work folder (aero_optim/surrogate/paths.py)
 from aero_optim.surrogate.paths import CFD_SOPT as CFD_ROOT, EXAMPLE as EX, POD_DIR, RUNS  # noqa: E402,F401  (AERO_RUNS on murphy)
-STD = os.environ.get("AERO_RANS_STD", "22k")     # RANS standard: 22k (medium mesh, chapters 1-2) or 60k (23 Nov 2026)
+STD = os.environ.get("AERO_RANS_STD", "30k")     # RANS standard: 30k (default, 28 Nov 2026); 22k / 60k: angle refs only
 ANGLE_REF = {"22k": {"ADP": 0.8572, "OP1": 1.8329, "OP2": 0.0227},           # baseline angles, medium-mesh DoE
              "60k": {"ADP": 1.1095, "OP1": 2.2644, "OP2": 0.1449},       # baseline on 60k (runs mesh60k/std)
              "30k": {"ADP": 1.0425, "OP1": 2.2446, "OP2": 0.1311}}[STD]       # baseline on 30k, 4000-6000 (runs mesh30k)
 
 
 def medium_config(outdir):
-    if STD in ("60k", "30k"):                           # inlet Mach 0.6027 at every OP; 30k: openfoam_config_30k6.json
-        c = json.load(open(os.path.join(EX, {"60k": "openfoam_config_60k.json", "30k": "openfoam_config_30k6.json"}[STD])))
-        c["study"]["outdir"] = outdir
-        c["study"]["file"] = os.path.join(EX, "baseline_322.dat")
-        c["simulator"]["ref_input"] = os.path.join(EX, c["simulator"]["ref_input"])
-        return c
-    c = json.load(open(os.path.join(EX, "openfoam_config.json")))
+    if STD != "30k":                                    # the 22k / 60k configs are in archive/repo_code_2026-12.tar
+        sys.exit(f"verify_cfd: AERO_RANS_STD={STD} has no config in the repo any more (only 30k: openfoam_config_30k6.json)")
+    c = json.load(open(os.path.join(EX, "openfoam_config_30k6.json")))   # inlet Mach 0.6027 at every OP
     c["study"]["outdir"] = outdir
     c["study"]["file"] = os.path.join(EX, "baseline_322.dat")
-    c["mesh"].pop("template", None)                     # default (medium) cascade template
-    c["simulator"].update(end_time=6000, sample_start=4000)
     c["simulator"]["ref_input"] = os.path.join(EX, c["simulator"]["ref_input"])
     return c
 

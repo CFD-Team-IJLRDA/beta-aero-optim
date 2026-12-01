@@ -13,8 +13,7 @@ DoE blades do not settle). The result to compare with the brute force at the sam
 blades among everything simulated (report_infill, later).
 Everything lives in <work>/infill/<name>/ (state.json, data/ with blade links and sets/rNN, rNN/{opt, <name>_rNN, build});
 networks in <work>/runs/<name>_rNN_m<k>. Every step is skipped if its output exists, so a crashed run resumes.
-AERO_RANS_STD=60k (environment): CFD on the RANS standard of 23 Nov 2026 (verify_cfd.py), 60k angle reference, with
---epoch-scale ~ 22k/60k cells per blade.
+CFD on the RANS standard AERO_RANS_STD (environment, default 30k: openfoam_config_30k6.json, see verify_cfd.py).
 Usage (OpenFOAM sourced, PATH with aero_venv for gmsh), from anywhere:
   ~/miniconda3/envs/aero_venv/bin/python infill.py --name inf_lat10_s0 --start data_latent10/sets/doe_N100_s0 \
       --latent <runs>/optim_latent10_s1/config.json [--models 5] [--k 20] [--kappa 1] [--budget-cfd 400]

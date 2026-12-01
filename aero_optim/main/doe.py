@@ -7,8 +7,8 @@ With "design_vars": "latent" the samples are latent codes z1..zd given in <outdi
 the codes of chosen BladeGen blades) and each blade is the decoder's output (config["latent"]: model, codes; see
 aero_optim.shape.latent_decoder): the simulated blades are exactly the blades of the latent design space.
 
-Usage: doe -c openfoam_config.json [--pilot N] [--shard I[,J...]/N] [--budget B] [--outdir DIR]
-       doe -c openfoam_config.json --merge N [--outdir DIR]
+Usage: doe -c openfoam_config_30k6.json [--pilot N] [--shard I[,J...]/N] [--budget B] [--outdir DIR]
+       doe -c openfoam_config_30k6.json --merge N [--outdir DIR]
 
 --shard I/N runs only the DoE samples whose index is I modulo N (the baseline runs in shard 0), so that one DoE can be
 split over machines that share the same doe_samples.csv and POD basis; each shard writes doe_results_shard<I>of<N>.csv.

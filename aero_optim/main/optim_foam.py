@@ -1,7 +1,7 @@
 """Brute-force RANS optimisation of the LRN-OGV cascade with OpenFOAM (NSGA-II on the POD coefficients or, with
 config "design_vars": "bladegen", directly on the BladeGen parameters).
 
-Usage: optim-foam -c openfoam_config.json [--n-gen N]
+Usage: optim-foam -c openfoam_config_30k6.json [--n-gen N]
 
 See aero_optim/optim/cascade_foam.py for the problem definition and the "optim" config entries.
 Re-running the same command resumes the optimisation: finished blades are reloaded.

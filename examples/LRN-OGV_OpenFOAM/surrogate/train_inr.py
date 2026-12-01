@@ -171,7 +171,7 @@ def main(argv=None, trial=None):
                          "(build_mp_aug.py); 0 = off")
     ap.add_argument("--compile-mode", default="reduce-overhead",
                     help="torch.compile mode; reduce-overhead = CUDA graphs: the step is launch-bound (30k parameters), "
-                         "2-2.7x faster at batch 16384 (checks/bench_train_step.py); 'default' = plain compile")
+                         "2-2.7x faster at batch 16384 (bench_train_step.py, archive/repo_code_2026-12.tar); 'default' = plain compile")
     args = ap.parse_args(argv)
     world, rank = int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("RANK", 0))
     if world > 1:
