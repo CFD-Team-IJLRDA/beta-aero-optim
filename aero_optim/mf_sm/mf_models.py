@@ -1,17 +1,27 @@
 import numpy as np
-import GPy
-import emukit.multi_fidelity
-import emukit.test_functions
-import torch
 
 from abc import ABC, abstractmethod
-from aero_optim.mf_sm.mf_dnn import NNH, NNL, MfDNN_train, NNL_pretrain, weights_init
 from aero_optim.utils import check_dir
-from emukit.model_wrappers.gpy_model_wrappers import GPyMultiOutputWrapper
-from emukit.multi_fidelity.models import GPyLinearMultiFidelityModel
-from emukit.multi_fidelity.convert_lists_to_array import (
-    convert_x_list_to_array, convert_xy_lists_to_arrays
-)
+
+# Optional back-ends, imported only if available: GPy/emukit (MfLGP) and torch (MfDNN). The SMT models (MfSMT, MfKPLS,
+# SfSMT) need neither, so the module also loads in environments without GPy (e.g. numpy 2.x, where GPy does not build).
+try:
+    import GPy
+    import emukit.multi_fidelity  # noqa: F401
+    import emukit.test_functions  # noqa: F401
+    from emukit.model_wrappers.gpy_model_wrappers import GPyMultiOutputWrapper
+    from emukit.multi_fidelity.models import GPyLinearMultiFidelityModel
+    from emukit.multi_fidelity.convert_lists_to_array import (
+        convert_x_list_to_array, convert_xy_lists_to_arrays
+    )
+except Exception:  # ImportError, or a GPy build incompatible with the installed numpy
+    GPy = GPyMultiOutputWrapper = GPyLinearMultiFidelityModel = None
+    convert_x_list_to_array = convert_xy_lists_to_arrays = None
+try:
+    import torch
+    from aero_optim.mf_sm.mf_dnn import NNH, NNL, MfDNN_train, NNL_pretrain, weights_init
+except Exception:
+    torch = NNH = NNL = MfDNN_train = NNL_pretrain = weights_init = None
 from scipy.spatial.distance import cdist
 from scipy.stats import qmc
 from smt.applications.mfkpls import MFKPLS

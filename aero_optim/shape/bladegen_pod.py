@@ -1,4 +1,5 @@
-"""BladeGen blade generation and a POD shape basis built from BladeGen blades.
+"""BladeGen blade generation, a POD shape basis built from BladeGen blades, and BladeGenParams (design vector = the
+BladeGen parameters themselves, no shape reduction).
 
 Each BladeGen blade is resampled on the baseline's points by relative arc length: both blades are
 split at the leading and trailing edges, and a baseline point lying at a given fraction of its side
@@ -12,6 +13,7 @@ the trailing edge by more than its own radius.)
 import logging
 import os
 import re
+import shutil
 import subprocess
 from multiprocessing import Pool
 
@@ -167,6 +169,45 @@ class BladeGenPOD:
         coeffs = (D - mean) @ modes
         bounds = np.column_stack((coeffs.min(axis=0), coeffs.max(axis=0)))
         return cls(base, mean, modes, bounds, energy)
+
+
+def _params_worker(args):
+    exe, template_text, params, folder, base = args
+    try:
+        profile = arclength_resample(run_bladegen(exe, template_text, params, folder), base)
+        if not np.all(np.isfinite(profile)):
+            raise RuntimeError("arc-length resampling failed")
+        return profile, ""
+    except Exception as e:
+        return None, str(e)[:200]
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+class BladeGenParams:
+    """
+    Design vector = the BladeGen parameters themselves (no shape reduction): each vector is run through BladeGen in its
+    own folder (deleted afterwards) and the profile is resampled by arc length on the baseline's points.
+    `keys` are the parameter names, `bounds` (n, 2) their ranges; all other template entries stay fixed.
+    """
+    def __init__(self, exe: str, template_path: str, param_bounds: dict[str, list[float]], base: np.ndarray,
+                 n_jobs: int = 16):
+        self.exe, self.base, self.n_jobs = exe, base, n_jobs
+        self.template_text = open(template_path).read()
+        self.keys = list(param_bounds)
+        self.bounds = np.array([param_bounds[k] for k in self.keys], dtype=float)
+
+    def profiles(self, X: np.ndarray, names: list[str], workdir: str) -> tuple[list[np.ndarray | None], list[str]]:
+        """**Returns** the resampled profile of each row of X (None if BladeGen failed) and the error messages."""
+        jobs = [(self.exe, self.template_text, dict(zip(self.keys, map(float, x))), os.path.join(workdir, name),
+                 self.base) for x, name in zip(X, names)]
+        with Pool(max(1, min(self.n_jobs, len(jobs)))) as pool:
+            out = pool.map(_params_worker, jobs)
+        try:
+            os.rmdir(workdir)                       # empty unless another process is using it
+        except OSError:
+            pass
+        return [p for p, _ in out], [e for _, e in out]
 
 
 def build_dataset(

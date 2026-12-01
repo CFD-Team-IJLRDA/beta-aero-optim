@@ -9,6 +9,9 @@ Per blade and operating point:
 - two references: 'snap' = the same routine on those CFD fields linearly interpolated on MP1/MP2
   (what the INR was trained on), and 'avg' = the solver's time-averaged QoIs of the same dataset.
 Writes runs/<name>/eval_<set>.csv, eval_summary.md and parity / field figures (600 DPI).
+--qoi-only: only the QoIs from the INR and the 'avg' reference (the field NRMSE and the 'snap' reference, which need the
+full fields of every cell and a periodic interpolation per blade, are left NaN): ~1 min instead of ~50 min per checkpoint
+on a 655-blade test set.
 
 Usage: ~/miniconda3/envs/ogv_torch/bin/python eval_inr.py --name <run> [--gpu 1] [--checkpoint best_qoi_model]
 """
@@ -43,7 +46,8 @@ class Surrogate:
         set_data(cfg.get("data", "data"))
         self.norm = Normalizer.load(os.path.join(run_dir, "normalizer.npz"))
         self.coords = cfg.get("coords", "plain")
-        self.model = build_model(cfg, COORDS[self.coords], 6, len(TARGETS)).to(device)
+        n_p = len(self.norm.stats["P"][0])                 # shape input + inlet angle (5 + 1 POD, 10 + 1 latent)
+        self.model = build_model(cfg, COORDS[self.coords], n_p, len(TARGETS)).to(device)
         self.model.load_state_dict(torch.load(os.path.join(run_dir, checkpoint), map_location=device))
         self.model.eval()
         self.device = device
@@ -58,19 +62,26 @@ class Surrogate:
         return self.norm.inverse_Y(y)
 
 
-def evaluate_set(sur, names):
+def evaluate_set(sur, names, qoi_only=False):
     rows = []
+    nan = {"MixedoutLossCoef": np.nan, "OutflowAngle": np.nan}
     for name in names:
         d = load_blade(name)
         for k, op in enumerate(OPS):
-            true = d["fields"][k][:, :5]
-            pred = sur(d["pod"], k, d["X_geom"])
             r = {"blade": name, "op": op}
-            rng = true.max(0) - true.min(0)
-            r.update({f"nrmse_{t}": v for t, v in zip(TARGETS, np.sqrt(((true - pred) ** 2).mean(0)) / rng)})
+            if qoi_only:
+                r.update({f"nrmse_{t}": np.nan for t in TARGETS})
+            else:
+                true = d["fields"][k][:, :5]
+                pred = sur(d["pod"], k, d["X_geom"])
+                rng = true.max(0) - true.min(0)
+                r.update({f"nrmse_{t}": v for t, v in zip(TARGETS, np.sqrt(((true - pred) ** 2).mean(0)) / rng)})
             q_pred = plane_qois(plane_df(sur(d["pod"], k, d["mp1_ref"])), plane_df(sur(d["pod"], k, d["mp2_ref"])))
-            interp = periodic_interpolator(d["X_phys"], true)
-            q_snap = plane_qois(plane_df(interp(d["mp1_phys"])), plane_df(interp(d["mp2_phys"])))
+            if qoi_only:
+                q_snap = nan
+            else:
+                interp = periodic_interpolator(d["X_phys"], true)
+                q_snap = plane_qois(plane_df(interp(d["mp1_phys"])), plane_df(interp(d["mp2_phys"])))
             r.update(w_pred=q_pred["MixedoutLossCoef"], w_snap=q_snap["MixedoutLossCoef"], w_avg=d["qoi"][k, 0],
                      phi_pred=q_pred["OutflowAngle"], phi_snap=q_snap["OutflowAngle"], phi_avg=d["qoi"][k, 1])
             rows.append(r)
@@ -116,6 +127,7 @@ def main():
     ap.add_argument("--gpu", type=int, default=1)
     ap.add_argument("--checkpoint", default="best_model", choices=["best_model", "best_qoi_model"],
                     help="best validation field MSE (default) or best validation QoI error; files of the latter get a _qoi suffix")
+    ap.add_argument("--qoi-only", action="store_true", help="QoIs only (no field NRMSE, no snapshot reference): fast")
     args = ap.parse_args()
     run = os.path.join(HERE, "runs", args.name)
     sur = Surrogate(run, torch.device(f"cuda:{args.gpu}"), f"{args.checkpoint}.pt")
@@ -123,7 +135,9 @@ def main():
     sp = splits()
     text = [f"# Evaluation of {args.name} ({args.checkpoint})", ""]
     for s in ("test", "pareto", "baseline"):
-        df = evaluate_set(sur, sp[s])
+        if not sp.get(s):                  # e.g. latent-space sets have no baseline (its geometry is not a decoded code)
+            continue
+        df = evaluate_set(sur, sp[s], args.qoi_only)
         df.to_csv(os.path.join(run, f"eval_{s}{sfx}.csv"), index=False)
         text.append(summary(df, s))
         if s != "baseline":

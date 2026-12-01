@@ -101,7 +101,7 @@ def nrmse_per_channel(y, y_hat, blade):
 
 HPARAMS = ("arch", "hidden", "layers", "omega", "omega0", "activation", "fourier_features", "fourier_scale", "no_resnet",
            "mod_activation", "coords", "mp_aug", "lr", "scheduler", "batch", "epochs", "weight_decay", "max_grad_norm",
-           "optimizer", "seed", "train_subset", "data")
+           "optimizer", "seed", "train_subset", "data", "point_frac")
 
 
 def log_hparams(tb, args, metrics):
@@ -151,6 +151,15 @@ def main(argv=None, trial=None):
     ap.add_argument("--max-grad-norm", type=float, default=1.0,
                     help="FusedLAMB global gradient-norm clipping (apex default 1.0); <= 0 disables it "
                          "(apex divides by norm/max, so 0 itself would zero every gradient)")
+    ap.add_argument("--point-frac", type=float, default=1.0,
+                    help="per-epoch random subsample: each epoch visits a fresh random fraction of the training points "
+                         "(MARIO-style; 1 = every point every epoch). Steps per epoch scale with it")
+    ap.add_argument("--init-from", default=None,
+                    help="warm start: run folder (or name under --out-root) whose best_qoi_model.pt initialises the network; its "
+                         "normalizer.npz is reused (inputs must not shift under a warm-started network)")
+    ap.add_argument("--lr-peak-ratio", type=float, default=1.0, help="peak learning rate = ratio x --lr (warm start: ~0.3)")
+    ap.add_argument("--shrink", type=float, default=1.0, help="warm start: theta = shrink * parent + perturb * fresh init")
+    ap.add_argument("--perturb", type=float, default=0.0, help="warm start: see --shrink (Ash & Adams 2020)")
     ap.add_argument("--train-subset", type=int, default=None, help="use only the first N training blades (data-efficiency study)")
     ap.add_argument("--gpu", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
@@ -184,7 +193,10 @@ def main(argv=None, trial=None):
     t0 = time.time()
     Ptr, Xtr, Ytr, _, _ = arrays(train_names, bal, args.coords, args.mp_aug)
     Pva, Xva, Yva, Bva, Ova = arrays(sp["val"], bal, args.coords)
-    norm = Normalizer(Ptr, Xtr, Ytr)
+    parent = None
+    if args.init_from:
+        parent = args.init_from if os.path.isdir(args.init_from) else os.path.join(args.out_root, args.init_from)
+    norm = Normalizer.load(os.path.join(parent, "normalizer.npz")) if parent else Normalizer(Ptr, Xtr, Ytr)
     if main_rank:
         norm.save(os.path.join(out, "normalizer.npz"))
     ptr, xtr, ytr = to_device(norm, Ptr, Xtr, Ytr, dev)
@@ -201,16 +213,25 @@ def main(argv=None, trial=None):
                   open(os.path.join(out, "config.json"), "w"), indent=1)
 
     model = build_model(vars(args), COORDS[args.coords], ptr.shape[1], ytr.shape[1]).to(dev)
+    if parent:                                   # warm start from the parent's best-QoI checkpoint (own Fourier matrix kept)
+        sd = torch.load(os.path.join(parent, "best_qoi_model.pt"), map_location=dev)
+        if args.shrink != 1.0 or args.perturb != 0.0:
+            fresh = model.state_dict()
+            sd = {k: (args.shrink * v + args.perturb * fresh[k]) if v.is_floating_point() and k.split(".")[-1] != "B" else v
+                  for k, v in sd.items()}
+        model.load_state_dict(sd)
+        log(f"warm start from {parent} (shrink {args.shrink}, perturb {args.perturb}, lr peak x{args.lr_peak_ratio})", flush=True)
     n_params = sum(p.numel() for p in model.parameters())
     if args.optimizer == "lamb":
         opt = FusedLAMB(model.parameters(), lr=args.lr, weight_decay=args.weight_decay,
                         max_grad_norm=args.max_grad_norm if args.max_grad_norm > 0 else float("inf"))
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    steps_per_epoch = len(ytr) // args.batch + (len(ytr) % args.batch >= world)    # no empty shard on the last batch
+    n_ep = max(args.batch, int(round(args.point_frac * len(ytr))))      # points visited per epoch (--point-frac)
+    steps_per_epoch = n_ep // args.batch + (n_ep % args.batch >= world)    # no empty shard on the last batch
     total = steps_per_epoch * args.epochs
     if args.scheduler == "onecycle":
-        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=total, pct_start=0.05)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr * args.lr_peak_ratio, total_steps=total, pct_start=0.05)
     elif args.scheduler == "cosine":         # 5 % linear warm-up, then cosine decay to 0
         warm = max(1, int(0.05 * total))
         sched = torch.optim.lr_scheduler.LambdaLR(
@@ -246,7 +267,7 @@ def main(argv=None, trial=None):
             tot += loss.detach() * len(idx)
         if world > 1:
             dist.all_reduce(tot)
-        train_loss = float(tot) / len(ytr)
+        train_loss = float(tot) / min(len(ytr), steps_per_epoch * args.batch)
         if not main_rank:
             dist.barrier()
             continue

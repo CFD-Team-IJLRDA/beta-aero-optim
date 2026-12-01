@@ -1,0 +1,35 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      p;
+}
+
+#include "include/operatingPoint"
+
+dimensions      [1 -1 -2 0 0 0 0];
+
+internalField   uniform $pOutlet;
+
+boundaryField
+{
+    front   { type empty; }
+    back    { type empty; }
+    top     { type cyclicAMI; value $internalField; }
+    bottom  { type cyclicAMI; value $internalField; }
+    inlet
+    {
+        type            totalPressure;                   // isentropic: p = p0 / (1 + (gamma-1)/2 M^2)^(gamma/(gamma-1))
+        p0              uniform $p0Inlet;
+        psi             thermo:psi;
+        gamma           1.4;
+        value           uniform $pOutlet;
+    }
+    outlet
+    {
+        type            fixedValue;
+        value           uniform $pOutlet;
+    }
+    airfoil { type zeroGradient; }
+}

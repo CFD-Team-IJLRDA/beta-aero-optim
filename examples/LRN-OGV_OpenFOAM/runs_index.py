@@ -35,12 +35,18 @@ THEMES = {
         "optim_nsga2_s3": "5 Nov. Same with seed 3 (murphy); stopped early to make room for the random-start run.",
         "optim_nsga2_random": "5–6 Nov. Same NSGA-II started from 32 random DoE blades instead of the best 32: the fair reference for the surrogate study (864 CFD blades, same front). Started on murphy, finished on corrsin.",
         "optim_nsga2_lhs_s2": "10 Nov. NSGA-II started from 32 new Latin-hypercube BladeGen blades (init \"lhs\"), seed 2; spread of the random-start reference. launch_lhs_seeds.sh starts both LHS seeds.",
-        "optim_nsga2_lhs_s3": "10 Nov. Same with seed 3.",
+        "optim_nsga2_lhs_s3": "10–11 Nov. Same with seed 3 (corrsin, murphy, hilbert).",
+        "dlr_optimum": "10 Nov. DLR's LES-optimised blade (D13, BladeGen input from the extranet) computed with our RANS chain: reference only (other bounds and constraints).",
         "slides_optim": "7 Oct. Slide material: Pareto front, blades A/B/C, meshes, Mach fields, GIF.",
     },
     "4. Surrogate (INR) and surrogate-assisted optimisation": {
         "surrogate_ogv": "Since 7 Oct. INR surrogate (data, code, trainings, HPO, data-efficiency study). Start with README.md, RESULTS.md, reports/.",
         "cfd_sopt": "3 Nov. CFD cases of the verification of surrogate-optimised blades (one folder per front; results are in surrogate_ogv/sopt/).",
+    },
+    "4b. Shape reduction for DLR's 16 BladeGen parameters": {
+        "vae_study": "12 Nov. Step 2: POD vs AE vs beta-VAE on 10 000 BladeGen blades (16 parameters, DLR bounds), geometry only. README: data, models, metrics.",
+        "doe16_bladegen": "13 Nov. DoE directly on DLR's 16 BladeGen parameters (no POD): 1000 LHS blades x 3 OPs, medium mesh; murphy (shards 0-6) + corrsin (7-9). Data for a future surrogate.",
+        "optim16_nsga2_s1": "13 Nov. Brute-force NSGA-II directly on the 16 BladeGen parameters (pop 32, seed 1, LHS start), corrsin; hypervolume stopping rule; analyse.py -> convergence.csv, fig_front.png, fig_convergence.png.",
     },
     "5. LES (MUSICAA)": {
         "musicaa_sandbox": "Since 7 Oct. MUSICAA LES on corrsin: baseline ADP LES, handover document.",

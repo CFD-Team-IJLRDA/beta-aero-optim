@@ -1,0 +1,36 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      T;
+}
+
+#include "include/operatingPoint"
+
+dimensions      [0 0 0 1 0 0 0];
+
+internalField   uniform $Tinlet;
+
+boundaryField
+{
+    front   { type empty; }
+    back    { type empty; }
+    top     { type cyclicAMI; value $internalField; }
+    bottom  { type cyclicAMI; value $internalField; }
+    inlet
+    {
+        type            totalTemperature;                // T = T0 - |U|^2 / (2 cp)
+        T0              uniform $T0Inlet;
+        psi             thermo:psi;
+        gamma           1.4;
+        value           uniform $Tinlet;
+    }
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform $Tinlet;
+        value           uniform $Tinlet;
+    }
+    airfoil { type zeroGradient; }
+}

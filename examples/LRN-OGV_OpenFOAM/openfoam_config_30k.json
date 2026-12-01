@@ -1,0 +1,143 @@
+{
+ "_standard": "30k mesh check (27 Nov 2026): identical to openfoam_config_60k.json (D06: inlet Mach 0.6027 at every OP, 10000 iterations, QoIs over 8000-10000) except the mesh = Alejandro's M30k (aero_optim/mesh/templates/cascade_30k.geo = repo LRN_OGV_Meshes/Mesh_refinement_OPT/geo_files/cascade_grid_for_opt2_M30k.geo, verbatim; the 60k template is likewise his 60k geo verbatim).",
+ "study": {
+  "file": "baseline_322.dat",
+  "outdir": "runs_30k"
+ },
+ "mesh": {
+  "template": "cascade_30k.geo",
+  "header": 2,
+  "scale": 1
+ },
+ "simulator": {
+  "ref_input": "case_template",
+  "exec_cmd": "rhoSimpleFoam",
+  "end_time": 10000,
+  "sample_start": 8000,
+  "sample_interval": 1,
+  "pitch": 0.04039,
+  "operating_points": {
+   "ADP": {
+    "Uinlet": [
+     146.106,
+     136.246,
+     0
+    ],
+    "pOutlet": 16435,
+    "Tinlet": 272.782
+   },
+   "OP1": {
+    "Uinlet": [
+     133.676,
+     148.462,
+     0
+    ],
+    "pOutlet": 16750.0556,
+    "Tinlet": 272.782
+   },
+   "OP2": {
+    "Uinlet": [
+     157.425,
+     122.994,
+     0
+    ],
+    "pOutlet": 15958,
+    "Tinlet": 272.782
+   }
+  }
+ },
+ "bladegen": {
+  "exe": "../../scifiturbo-additional-doc/bladegen-main/BladeGenerator.exe",
+  "template": "bladegen/progen.input",
+  "param_bounds": {
+   "x2SS": [
+    0.013,
+    0.033
+   ],
+   "x3SS": [
+    0.31,
+    0.4
+   ],
+   "x4SS": [
+    0.818,
+    0.86
+   ],
+   "y3SS": [
+    0.192,
+    0.21
+   ],
+   "m2DS": [
+    0.127,
+    0.18
+   ],
+   "d2DS": [
+    0.035,
+    0.048
+   ],
+   "d3DS": [
+    0.022,
+    0.05
+   ],
+   "d4DS": [
+    0.014,
+    0.017
+   ],
+   "Dmax_approx": [
+    0.8,
+    1.0
+   ],
+   "rTE": [
+    0.00495,
+    0.0077
+   ],
+   "BetaST": [
+    88,
+    92
+   ],
+   "BetaLE": [
+    118,
+    129
+   ],
+   "BetaTE": [
+    60,
+    66
+   ]
+  }
+ },
+ "pod": {
+  "n_samples": 1000,
+  "n_modes": 5,
+  "seed": 123,
+  "n_jobs": 32
+ },
+ "doe": {
+  "sampling": "bladegen",
+  "n_samples": 1000,
+  "seed": 1,
+  "budget": 96
+ },
+ "optim": {
+  "outdir": "/mnt/Data_B/beta-aero-optim-runs/optim_nsga2",
+  "pod_dir": "/mnt/Data_B/beta-aero-optim-runs/doe1000_bladegen/pod",
+  "init_doe": "/mnt/Data_B/beta-aero-optim-runs/doe1000_bladegen",
+  "pop_size": 32,
+  "n_gen": 30,
+  "seed": 1,
+  "budget": 96,
+  "angle_tol": {
+   "ADP": 0.8,
+   "OP1": 1.5,
+   "OP2": 1.5
+  },
+  "geom_tol": {
+   "t_max/c": 0.3,
+   "x_tmax/c_ax": 0.2,
+   "A/c2": 0.2,
+   "x_cg/c_ax": 0.2
+  },
+  "r_le_min": 0.005,
+  "cloud_quantile": 95,
+  "max_rel_std": 5,
+  "max_drift": 1
+ }
+}

@@ -1,0 +1,9 @@
+// Operating point (overwritten per operating point by OpenFOAMSimulator). Default: ADP, 43 deg inflow.
+// Inlet BCs as MUSICAA / PyFR: total pressure, total temperature and flow direction imposed; outlet static pressure.
+// Uinlet and Tinlet only initialise the fields (M1 = 0.6027 at 43 deg, isentropic from p0, T0).
+p0Inlet     18416.6;
+T0Inlet     292.6;
+inletDir    (0.731354 0.681998 0);
+pOutlet     16257.9872;
+Uinlet      (146.06 136.20 0);
+Tinlet      272.78;

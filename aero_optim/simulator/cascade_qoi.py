@@ -6,7 +6,9 @@ Each plane is sampled uniformly over exactly one pitch, so plain means are pitch
 """
 import glob
 import logging
+import multiprocessing
 import os
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -15,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 GAMMA = 1.4
 QOI_NAMES = ["MixedoutLossCoef", "MPLossCoef", "OutflowAngle", "InflowAngle"]
+QOI_JOBS = int(os.environ.get("AERO_QOI_JOBS", 8))
 
 
 def mixedout_state(rho: np.ndarray, rhou: np.ndarray, rhov: np.ndarray, p: np.ndarray) -> tuple[float, float]:
@@ -97,21 +100,31 @@ def read_set(time_dir: str, set_name: str) -> pd.DataFrame:
     return df
 
 
-def qoi_history(sets_dir: str) -> pd.DataFrame:
+def _sample_qois(tdir: str) -> dict[str, float]:
+    return plane_qois(read_set(tdir, "MP1"), read_set(tdir, "MP2"))
+
+
+def qoi_history(sets_dir: str, n_jobs: int = QOI_JOBS) -> pd.DataFrame:
     """
     **Returns** the QoIs at every sampled iteration found in sets_dir
     (e.g. <case>/postProcessing/MP), indexed by iteration.
+    Reading the ~2000 sample folders dominates the cost (~7 s per run serially), so they are read by n_jobs processes
+    (env AERO_QOI_JOBS, default 8; serial inside daemonic processes, which cannot fork).
     """
-    rows = {}
+    tdirs = {}
     for tdir in glob.glob(os.path.join(sets_dir, "*")):
         try:
-            it = int(float(os.path.basename(tdir)))
+            tdirs[int(float(os.path.basename(tdir)))] = tdir
         except ValueError:
             continue
-        rows[it] = plane_qois(read_set(tdir, "MP1"), read_set(tdir, "MP2"))
-    if not rows:
+    if not tdirs:
         raise FileNotFoundError(f"no samples found in {sets_dir}")
-    return pd.DataFrame.from_dict(rows, orient="index").sort_index().rename_axis("iteration")
+    if n_jobs > 1 and len(tdirs) > 100 and not multiprocessing.current_process().daemon:
+        with ProcessPoolExecutor(n_jobs) as ex:
+            values = list(ex.map(_sample_qois, tdirs.values(), chunksize=32))
+    else:
+        values = [_sample_qois(t) for t in tdirs.values()]
+    return pd.DataFrame.from_dict(dict(zip(tdirs, values)), orient="index").sort_index().rename_axis("iteration")
 
 
 def run_quality(history: pd.DataFrame, max_rel_std: float = 5., max_drift: float = 1.) -> dict:

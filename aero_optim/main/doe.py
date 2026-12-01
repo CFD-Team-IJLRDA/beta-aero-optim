@@ -1,5 +1,12 @@
 """Design of experiments: BladeGen + POD blades evaluated with OpenFOAM at every operating point.
 
+With config "design_vars": "bladegen" there is no POD: the samples are a Latin hypercube over the BladeGen parameters
+of config["bladegen"]["param_bounds"] (config["doe"] n_samples, seed), each run through BladeGen in its own folder
+(<outdir>/BLADEGEN/<name>, deleted afterwards) and resampled on the baseline's points.
+With "design_vars": "latent" the samples are latent codes z1..zd given in <outdir>/doe_samples.csv (written beforehand, e.g.
+the codes of chosen BladeGen blades) and each blade is the decoder's output (config["latent"]: model, codes; see
+aero_optim.shape.latent_decoder): the simulated blades are exactly the blades of the latent design space.
+
 Usage: doe -c openfoam_config.json [--pilot N] [--shard I[,J...]/N] [--budget B] [--outdir DIR]
        doe -c openfoam_config.json --merge N [--outdir DIR]
 
@@ -23,7 +30,8 @@ import pandas as pd
 from scipy.stats import qmc
 
 from aero_optim.geom import self_intersects
-from aero_optim.shape.bladegen_pod import BladeGenPOD, build_dataset
+from aero_optim.shape.bladegen_pod import BladeGenParams, BladeGenPOD, build_dataset
+from aero_optim.shape.latent_decoder import LatentDecoder
 from aero_optim.simulator.cascade_batch import run_blades
 from aero_optim.simulator.openfoam import OpenFOAMSimulator
 from aero_optim.utils import from_dat
@@ -98,6 +106,18 @@ def doe_samples(config: dict, outdir: str, pod: BladeGenPOD) -> pd.DataFrame:
     return df
 
 
+def bladegen_samples(config: dict, outdir: str, shape: BladeGenParams) -> pd.DataFrame:
+    """**Returns** the DoE samples of design_vars "bladegen": a Latin hypercube over the BladeGen parameter bounds."""
+    path = os.path.join(outdir, "doe_samples.csv")
+    if os.path.isfile(path):
+        return pd.read_csv(path, index_col=0)
+    doe = config["doe"]
+    unit = qmc.LatinHypercube(d=len(shape.keys), seed=doe.get("seed", 1)).random(doe.get("n_samples", 1000))
+    df = pd.DataFrame(qmc.scale(unit, shape.bounds[:, 0], shape.bounds[:, 1]), columns=shape.keys).rename_axis("sample")
+    df.to_csv(path)
+    return df
+
+
 def results_row(df_dict_entry: dict[str, pd.DataFrame]) -> dict:
     row = {}
     for op, df in df_dict_entry.items():
@@ -117,8 +137,18 @@ def run(config: dict, pilot: int | None = None, shard: tuple[tuple[int, ...], in
     outdir = config["study"]["outdir"]
     os.makedirs(outdir, exist_ok=True)
     baseline = np.array(from_dat(config["study"]["file"], 2, 1))[:, :2]
-    pod = load_or_build_pod(config, outdir, baseline)
-    samples = doe_samples(config, outdir, pod)
+    latent = None
+    if config.get("design_vars", "pod") == "latent":
+        latent = LatentDecoder(config["latent"]["model"], config["latent"].get("codes"))
+        pod, shape = None, None
+        samples = pd.read_csv(os.path.join(outdir, "doe_samples.csv"), index_col=0)
+    elif config.get("design_vars", "pod") == "bladegen":
+        bg = config["bladegen"]
+        pod, shape = None, BladeGenParams(bg["exe"], bg["template"], bg["param_bounds"], baseline, bg.get("n_jobs", 16))
+        samples = bladegen_samples(config, outdir, shape)
+    else:
+        pod = load_or_build_pod(config, outdir, baseline)
+        samples = doe_samples(config, outdir, pod)
     if pilot:
         samples = samples.iloc[:pilot]
     if shard:
@@ -126,13 +156,25 @@ def run(config: dict, pilot: int | None = None, shard: tuple[tuple[int, ...], in
     budget = config["doe"].get("budget", 96)
 
     sim = OpenFOAMSimulator(config)
-    coeff_cols = [f"c{k + 1}" for k in range(pod.n_modes)]
-    blades = [("baseline", BASELINE_GID, 0, baseline, dict(zip(coeff_cols, pod.project(np.zeros_like(baseline)))))]
+    if pod is not None:
+        coeff_cols = [f"c{k + 1}" for k in range(pod.n_modes)]
+        blades = [("baseline", BASELINE_GID, 0, baseline, dict(zip(coeff_cols, pod.project(np.zeros_like(baseline)))))]
+        profiles, errors = [pod.reconstruct(s[coeff_cols].to_numpy()) for _, s in samples.iterrows()], [""] * len(samples)
+    elif latent is not None:
+        zc = [f"z{k + 1}" for k in range(latent.n_dim)]
+        blades = [("baseline", BASELINE_GID, 0, baseline, {})]
+        profiles, errors = [latent.reconstruct(s[zc].to_numpy(float)) for _, s in samples.iterrows()], [""] * len(samples)
+    else:
+        blades = [("baseline", BASELINE_GID, 0, baseline, {})]
+        profiles, errors = shape.profiles(samples[shape.keys].to_numpy(), [f"{i:04d}" for i in samples.index],
+                                          os.path.join(outdir, "BLADEGEN"))
     if shard and 0 not in shard[0]:
         blades = []
-    blades += [(f"{i:04d}", DOE_GID, int(i), pod.reconstruct(s[coeff_cols].to_numpy()), s.to_dict())
-               for i, s in samples.iterrows()]
-    status = run_blades(config, sim, [b[:4] for b in blades], outdir, budget)
+    blades += [(f"{i:04d}", DOE_GID, int(i), p, s.to_dict()) for (i, s), p in zip(samples.iterrows(), profiles)]
+    status = {(gid, cid): "bladegen_failed" for _, gid, cid, p, _ in blades if p is None}
+    if status:
+        logger.warning(f"{len(status)} BladeGen failures, e.g. {next(e for e in errors if e)}")
+    status.update(run_blades(config, sim, [b[:4] for b in blades if b[3] is not None], outdir, budget))
 
     rows = []
     for name, gid, cid, _, inputs in blades:

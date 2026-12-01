@@ -1,0 +1,69 @@
+		Eingabedatei
+
+DIM = 2
+SideNoPoints    200
+EdgeNoPoints    80
+RadialNoPoints  1
+MIRROR          0
+
+
+Param	      Memb0
+
+startDS	    5
+startSS	    5
+nDeB_SS	    5
+nDeB_DS	    5
+
+BetaST	    90
+BetaLE	    121.672721
+dBetaLE	    18.304097
+dBetaLE_DS  -1.0
+BetaTE	    64.039373
+dBetaTE	    3.24013
+dBetaTE_DS  -1.0
+rLE	        0.007589197
+AtoBLE	    1.000568592
+AsymLE	    0.002183
+AtoBTE	    1.111210781
+rTE	        0.00768
+cax	        0.07
+xshift	    0.0
+yshift	    0.0
+ReStag2	    16.044319
+LE_fact	    -0.025623
+
+DeBoDS(<=9, >=5)
+x2DS		-1.0
+x3DS		-1.0
+y3DS		-1.0
+x4DS		-1.0
+y4DS		-1.0
+x5DS		-1.0
+y5DS		-1.0
+x6DS		-1.0
+y6DS		-1.0
+x7DS		-1.0
+y7DS		-1.0
+x8DS		-1.0
+
+DeBoSS(<=9, >=5)
+x2SS		0.03229901662
+x3SS		0.33167663736
+y3SS		0.19742846401
+x4SS		0.85321362351
+y4SS		-1.0
+x5SS		-1.0
+y5SS		-1.0
+x6SS		-1.0
+y6SS		-1.0
+x7SS		-1.0
+y7SS		-1.0
+x8SS		-1.0
+
+Dmax_approx 1.0
+m2DS        0.1794654983
+d2DS        0.0454542485
+m3DS        0.42271573744
+d3DS        0.05000286336
+m4DS        0.87129738984
+d4DS        0.01536071751

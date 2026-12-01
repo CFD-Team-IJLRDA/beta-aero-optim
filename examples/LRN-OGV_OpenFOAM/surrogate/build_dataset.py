@@ -7,7 +7,8 @@ For every blade (DoE kept blades, the optimisation Pareto blades, the baseline):
                     after the train split, see fit_balance.py)
   fields (3, N, 6)  ADP/OP1/OP2 x cells x (p, rho, Ux, Uy, nut, Ma) at the last iteration
                     (--mean: fieldAverage means over the MP sampling window; Ma derived from the means)
-  pod (5,)          POD coefficients c1..c5
+  pod (5,)          the shape input of the network: POD coefficients c1..c5 (with --blades: the table's shape columns,
+                    e.g. the latent code z1..z10 of the CST-VAE)
   qoi (3, 2)        CFD mixed-out loss and outflow angle per OP (time-averaged, from qois.csv;
                     --mean: from qois_fieldavg.csv, the same window as the mean fields)
   mp1_*/mp2_*       measurement-plane points (1001 each) in the physical and reference domains
@@ -19,6 +20,9 @@ Usage: ~/miniconda3/envs/ipynb/bin/python build_dataset.py [--jobs 32]
        # any DoE straight from its mean fields, without a snapshot dataset (geometry recomputed, same re-cut/morph):
        ~/miniconda3/envs/ipynb/bin/python build_dataset.py --doe <runs>/doe1000_wall2 --out data_wall2 \
            --fields mean --qoi-file qois.csv --no-pareto --mesh "wall x2 template (cascade_wall2.geo)"
+       # any list of cases (e.g. latent-space blades, latent_blade_table.py): columns name, set, case + shape columns
+       ~/miniconda3/envs/ipynb/bin/python build_dataset.py --blades <table.csv> --out data_latent10 \
+           --fields mean --qoi-file qois.csv --mesh "medium template (22k)"
 """
 import argparse
 import json
@@ -125,20 +129,28 @@ def main():
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--mean", action="store_true", help="time-averaged fields -> data_mean/ (needs data/ built first)")
     ap.add_argument("--doe", default=None, help="DoE folder (default: doe1000_bladegen); needs --out")
+    ap.add_argument("--blades", default=None, help="blade table instead of a DoE (columns name, set, case, then the shape "
+                    "columns, stored as the network's shape input); needs --out")
     ap.add_argument("--out", default=None, help="output folder (relative to this script); builds the geometry from scratch")
     ap.add_argument("--fields", choices=["last", "mean"], default="last", help="last-iteration fields or fieldAverage means (--out only)")
     ap.add_argument("--qoi-file", default="qois.csv", help="per-case QoI table (--out only)")
     ap.add_argument("--no-pareto", action="store_true", help="skip the NSGA-II Pareto blades (they exist on the medium mesh only)")
     ap.add_argument("--mesh", default=None, help="free-text mesh description recorded in meta.json (--out only)")
     args = ap.parse_args()
-    if args.out is None and (args.doe or args.fields != "last" or args.qoi_file != "qois.csv" or args.no_pareto or args.mesh):
+    if args.out is None and (args.doe or args.blades or args.fields != "last" or args.qoi_file != "qois.csv" or args.no_pareto or args.mesh):
         ap.error("--doe/--fields/--qoi-file/--no-pareto/--mesh need --out (the default folders are data/ and data_mean/)")
     if args.out is not None and args.mean:
         ap.error("--mean is the legacy data_mean/ mode; with --out use --fields mean")
     doe = args.doe or f"{RUNS}/doe1000_bladegen"
     data = os.path.join(HERE, args.out or ("data_mean" if args.mean else "data"))
     os.makedirs(os.path.join(data, "blades"), exist_ok=True)
-    items = blade_list(doe, pareto=not args.no_pareto)[: args.limit]
+    if args.blades:
+        t = pd.read_csv(args.blades, dtype={"name": str})
+        shape_cols = [c for c in t.columns if c not in ("name", "set", "case")]
+        items = [dict(name=r["name"], set=r["set"], case=r["case"], pod=[float(r[c]) for c in shape_cols])
+                 for _, r in t.iterrows()][: args.limit]
+    else:
+        items = blade_list(doe, pareto=not args.no_pareto)[: args.limit]
     t0 = time.time()
     with ProcessPoolExecutor(args.jobs) as ex:
         if args.out is None:
@@ -160,9 +172,11 @@ def main():
         cells = [len(np.load(f)["X_phys"]) for f in (os.path.join(data, "blades", f"{it['name']}.npz") for it in items)
                  if os.path.isfile(f)]
         info = {}
-        if os.path.isfile(os.path.join(doe, "dataset", "dataset.json")):
+        if not args.blades and os.path.isfile(os.path.join(doe, "dataset", "dataset.json")):
             info = json.load(open(os.path.join(doe, "dataset", "dataset.json"))).get("cfd", {})
-        meta["doe"] = doe
+        meta["doe"] = args.blades or doe
+        if args.blades:
+            meta["shape_input"] = shape_cols
         meta["mesh"] = dict(description=args.mesh, cells_min=min(cells, default=None),
                             cells_median=int(np.median(cells)) if cells else None, cells_max=max(cells, default=None))
         meta["iterations"], meta["averaging_window"] = info.get("iterations"), info.get("averaging_window")

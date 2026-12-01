@@ -32,7 +32,9 @@ class OpenFOAMSimulator(Simulator):
 
     Config `"simulator"` entries:
     - ref_input (str): case template directory with `system/`, `constant/` and `0.orig/`.
-    - operating_points (dict): name -> {"Uinlet": [ux, uy, uz], "pOutlet": p, "Tinlet": T}.
+    - operating_points (dict): name -> {"Uinlet": [ux, uy, uz], "pOutlet": p, "Tinlet": T}; every entry is written
+      to the template's `0/include/operatingPoint` (lists as vectors), so a template can take other keys
+      (case_template_p0T0: p0Inlet, T0Inlet, inletDir as MUSICAA / PyFR).
     - exec_cmd (str): solver command, default "rhoSimpleFoam".
     - end_time, sample_start, sample_interval (int): run length and QoI sampling window.
     - pitch (float): periodicity in y, default 0.04039.
@@ -107,9 +109,9 @@ class OpenFOAMSimulator(Simulator):
             shutil.copytree(os.path.join(mesh_case, "constant", "polyMesh"),
                             os.path.join(case, "constant", "polyMesh"))
             shutil.copytree(os.path.join(self.ref_input, "0.orig"), os.path.join(case, "0"))
-            u = " ".join(str(v) for v in values["Uinlet"])
             with open(os.path.join(case, "0", "include", "operatingPoint"), "w") as f:
-                f.write(f"Uinlet ({u});\npOutlet {values['pOutlet']};\nTinlet {values['Tinlet']};\n")
+                for key, v in values.items():  # lists -> OpenFOAM vectors
+                    f.write(f"{key} ({' '.join(str(x) for x in v)});\n" if isinstance(v, list) else f"{key} {v};\n")
             with open(os.path.join(case, "system", "include", "runControl"), "w") as f:
                 f.write(f"endTime {self.end_time};\nsampleStart {self.sample_start};\n"
                         f"sampleInterval {self.sample_interval};\n")

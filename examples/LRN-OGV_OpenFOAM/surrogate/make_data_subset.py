@@ -24,6 +24,19 @@ import fit_balance as FB
 HERE = _repo.WORK                 # data, runs, sopt: the surrogate work folder (aero_optim/surrogate/paths.py)
 
 
+def write_balance(out, blades_dir, train):
+    """**Writes** <out>/balance.npz: T_bal (per-axis mean empirical CDF of the cell centres) fitted on the training blades."""
+    X = [np.load(os.path.join(blades_dir, f"{n}.npz"))["X_geom"] for n in train]
+    lo, hi = np.min([x.min(axis=0) for x in X], axis=0), np.max([x.max(axis=0) for x in X], axis=0)
+    grids = [np.linspace(lo[k], hi[k], FB.N_GRID) for k in range(2)]
+    F = [np.mean([FB.ecdf_on_grid(x[:, k], grids[k]) for x in X], axis=0) for k in range(2)]
+    F = [(1 - FB.EPS) * f + FB.EPS * np.linspace(0, 1, FB.N_GRID) for f in F]
+    for f in F:
+        f[0], f[-1] = 0.0, 1.0
+        assert np.all(np.diff(f) > 0)
+    np.savez(os.path.join(out, "balance.npz"), grid_x=grids[0], F_x=F[0], grid_y=grids[1], F_y=F[1])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
@@ -46,15 +59,7 @@ def main():
             os.symlink(os.path.join("..", "..", args.base, name), link)
     for f in ("meta.json", "quality.csv"):
         shutil.copy(os.path.join(HERE, args.base, f), os.path.join(out, f))
-    X = [np.load(os.path.join(HERE, args.base, "blades", f"{n}.npz"))["X_geom"] for n in new["train"]]
-    lo, hi = np.min([x.min(axis=0) for x in X], axis=0), np.max([x.max(axis=0) for x in X], axis=0)
-    grids = [np.linspace(lo[k], hi[k], FB.N_GRID) for k in range(2)]
-    F = [np.mean([FB.ecdf_on_grid(x[:, k], grids[k]) for x in X], axis=0) for k in range(2)]
-    F = [(1 - FB.EPS) * f + FB.EPS * np.linspace(0, 1, FB.N_GRID) for f in F]
-    for f in F:
-        f[0], f[-1] = 0.0, 1.0
-        assert np.all(np.diff(f) > 0)
-    np.savez(os.path.join(out, "balance.npz"), grid_x=grids[0], F_x=F[0], grid_y=grids[1], F_y=F[1])
+    write_balance(out, os.path.join(HERE, args.base, "blades"), new["train"])
     print(f"{os.path.basename(out)}: budget {args.n} = train {len(new['train'])} + val {len(new['val'])}; test {len(new['test'])}, pareto {len(new['pareto'])}")
 
 

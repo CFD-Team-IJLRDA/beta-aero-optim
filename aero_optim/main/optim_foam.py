@@ -1,4 +1,5 @@
-"""Brute-force RANS optimisation of the LRN-OGV cascade with OpenFOAM (NSGA-II on the POD coefficients).
+"""Brute-force RANS optimisation of the LRN-OGV cascade with OpenFOAM (NSGA-II on the POD coefficients or, with
+config "design_vars": "bladegen", directly on the BladeGen parameters).
 
 Usage: optim-foam -c openfoam_config.json [--n-gen N]
 

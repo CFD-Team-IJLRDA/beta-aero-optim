@@ -120,7 +120,9 @@ def raw_arrays(names, bal, coords="plain", mp_points=0):
 
 class Normalizer:
     def __init__(self, P, X, Y):
-        self.stats = {k: (v.mean(0), v.std(0) + 1e-12) for k, v in (("P", P), ("X", X), ("Y", Y))}
+        # float64 accumulation: float32 sums over ~1e7 rows drift (inlet-angle mean 49.5 instead of 43.0, found 27 Nov)
+        self.stats = {k: (v.mean(0, dtype=np.float64).astype(np.float32), (v.std(0, dtype=np.float64) + 1e-12).astype(np.float32))
+                      for k, v in (("P", P), ("X", X), ("Y", Y))}
 
     def __call__(self, key, a):
         m, s = self.stats[key]

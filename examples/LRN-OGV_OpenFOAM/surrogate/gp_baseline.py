@@ -54,6 +54,33 @@ class GPModel:
         return np.stack([np.stack([self.models[(op, q)].predict(Z) for q in ("w", "phi")], -1) for op in OPS], 1)
 
 
+class SMTGPModel:
+    """The repository's single-fidelity GP (aero_optim.mf_sm.mf_models.SfSMT: SMT KRG, constant trend, anisotropic squared
+    exponential correlation, theta0 = 1e-2 per variable, hyper-parameters by maximum likelihood), one model per operating
+    point and QoI (loss w, exit angle phi), refitted from scratch on every call (as after every infill in the repo).
+    predict(X) -> mean (n, 3 OPs, [w, phi]); predict_std(X) -> the Kriging standard deviation, same shape."""
+    def __init__(self, X, Q, verbose=False):
+        from smt.surrogate_models import KRG       # the model of SfSMT, built directly (SfSMT wraps a multi-fidelity DoE)
+        self.models = {}
+        for k, op in enumerate(OPS):
+            for j, q in enumerate(["w", "phi"]):
+                m = KRG(theta0=X.shape[1] * [1e-2], print_global=False)
+                m.set_training_values(np.asarray(X, float), np.asarray(Q[:, k, j], float))
+                m.train()
+                self.models[(op, q)] = m
+                if verbose:
+                    print(op, q, m.optimal_theta, flush=True)
+
+    def predict(self, X):
+        X = np.atleast_2d(np.asarray(X, float))
+        return np.stack([np.stack([self.models[(op, q)].predict_values(X)[:, 0] for q in ("w", "phi")], -1) for op in OPS], 1)
+
+    def predict_std(self, X):
+        X = np.atleast_2d(np.asarray(X, float))
+        return np.stack([np.stack([np.sqrt(np.maximum(self.models[(op, q)].predict_variances(X)[:, 0], 0))
+                                   for q in ("w", "phi")], -1) for op in OPS], 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--train-subset", type=int, default=None)

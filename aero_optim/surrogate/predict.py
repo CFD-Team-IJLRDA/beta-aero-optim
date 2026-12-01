@@ -47,18 +47,21 @@ class Predictor:
     def __init__(self, run_dirs, data="data_mean", checkpoint="best_qoi_model.pt", device="cuda:1", baseline_case=None):
         D.set_data(data)
         meta = json.load(open(os.path.join(HERE, data, "meta.json")))["blades"]
-        case = baseline_case or next(b["case"] for b in meta if b["name"] == "baseline")
+        # mesh template for the re-cut: the baseline case, or any case of the dataset (all share the outer domain; lines()
+        # replaces the blade wall by the given profile) when there is no baseline (latent-space datasets)
+        case = baseline_case or next((b["case"] for b in meta if b["name"] == "baseline"), meta[0]["case"])
         self.base = CascadeMesh(os.path.join(case, "mesh", "constant", "polyMesh"))
         self.device = torch.device(device)
         self.models = []
         for rd in run_dirs:
             cfg = json.load(open(os.path.join(rd, "config.json")))
             D.set_data(cfg.get("data", data))
-            model = build_model(cfg, COORDS[cfg.get("coords", "plain")], 6, len(TARGETS)).to(self.device)
+            norm = Normalizer.load(os.path.join(rd, "normalizer.npz"))
+            n_p = len(norm.stats["P"][0])                 # shape input + inlet angle (5 + 1 POD, 10 + 1 latent)
+            model = build_model(cfg, COORDS[cfg.get("coords", "plain")], n_p, len(TARGETS)).to(self.device)
             model.load_state_dict(torch.load(os.path.join(rd, checkpoint), map_location=self.device))
             model.eval()
-            self.models.append((model, Normalizer.load(os.path.join(rd, "normalizer.npz")), cfg.get("coords", "plain"),
-                                dict(load_balance())))
+            self.models.append((model, norm, cfg.get("coords", "plain"), dict(load_balance())))
         D.set_data(data)
 
     def lines(self, profile):
@@ -78,8 +81,8 @@ class Predictor:
             X = np.stack([embed(balance(L[i, j], bal), coords, bal) for i in range(n) for j in range(2)])   # (2n, 1001, k)
             Xt = torch.from_numpy(norm("X", X.reshape(-1, X.shape[-1])).astype(np.float32)).to(self.device)
             for k in range(3):
-                P = np.repeat(np.c_[np.asarray(pods), np.full(n, INLET_ANGLE[k])], 2 * 1001, axis=0).reshape(n, 2 * 1001, 6)
-                Pt = torch.from_numpy(norm("P", P.reshape(-1, 6)).astype(np.float32)).to(self.device)
+                P = np.repeat(np.c_[np.asarray(pods), np.full(n, INLET_ANGLE[k])], 2 * 1001, axis=0)
+                Pt = torch.from_numpy(norm("P", P).astype(np.float32)).to(self.device)
                 # rows: blade-major, then line, then point -> same order as X.reshape(-1, k)
                 y = norm.inverse_Y(model(Pt, Xt).cpu().numpy()).reshape(n, 2, 1001, -1)
                 for i in range(n):

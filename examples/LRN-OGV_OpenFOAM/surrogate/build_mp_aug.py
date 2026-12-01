@@ -4,6 +4,7 @@ is lost at the periodic boundaries) at the MP1 and MP2 line points (1001 each) a
 in the reference domain -> <data>/mp_aug/<blade>.npz (vals (3 OPs, M, 5) = p, rho, Ux, Uy, nut; ref (M, 2)).
 Used by train_inr.py --mp-aug (training-set augmentation on the measurement lines).
 
+Blades: those of the folder's splits.json, or every blade built if it has none.
 Usage: ~/miniconda3/envs/ipynb/bin/python build_mp_aug.py [--data data_mean] [--jobs 4]
 """
 import argparse
@@ -38,8 +39,11 @@ def main():
     args = ap.parse_args()
     D.set_data(args.data)
     os.makedirs(os.path.join(D.DATA, "mp_aug"), exist_ok=True)
-    sp = D.splits()
-    names = sp["train"] + sp["val"] + sp["test"] + sp["pareto"] + sp["baseline"]
+    if os.path.isfile(os.path.join(D.DATA, "splits.json")):
+        sp = D.splits()
+        names = sp["train"] + sp["val"] + sp["test"] + sp["pareto"] + sp["baseline"]
+    else:            # a dataset whose splits live in derived folders (make_latent_sets.py): every built blade
+        names = sorted(f[:-4] for f in os.listdir(os.path.join(D.DATA, "blades")) if f.endswith(".npz"))
     with ProcessPoolExecutor(args.jobs) as ex:
         list(ex.map(one, [(n, args.data) for n in names]))
     print(len(os.listdir(os.path.join(D.DATA, "mp_aug"))), "blades cached")
