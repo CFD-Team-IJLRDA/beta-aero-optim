@@ -5,7 +5,7 @@ FoamFile
     class       dictionary;
     object      fvSolution;
 }
-
+// 2 Dec 2026 (supervisor): transition equations (gammaInt, ReThetat) solved like U/k/omega and under-relaxed 0.5.
 solvers
 {
     p
@@ -15,20 +15,12 @@ solvers
         tolerance       1e-11;
         relTol          0.001;
     }
-    "(U|k|omega|e)"
+    "(U|k|omega|e|gammaInt|ReThetat)"
     {
         solver          PBiCGStab;
         preconditioner  DILU;
         tolerance       1e-11;
         relTol          0.001;
-    }
-    "(gammaInt|ReThetat)"
-    {
-        solver          smoothSolver;
-        smoother        symGaussSeidel;
-        tolerance       1e-11;
-        relTol          0.001;
-        maxIter         10;
     }
 }
 
@@ -57,6 +49,6 @@ relaxationFactors
     {
         U               0.5;
         e               0.5;
-        "(k|omega)"     0.5;
+        "(k|omega|gammaInt|ReThetat)"     0.5;
     }
 }
